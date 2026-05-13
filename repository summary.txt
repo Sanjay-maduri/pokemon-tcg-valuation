@@ -1,0 +1,230 @@
+================================================================================
+  REPOSITORY SUMMARY: Pokémon TCG Card Valuation — Research Code Repository
+================================================================================
+
+Author      : Sanjay Maduri (Student ID: 250278613)
+Module      : AM41PR Research Project — MSc Data Science, Aston University (2025)
+Dissertation: Valuation of Collectible Cards Based on Intrinsic and Extrinsic
+              Characteristics
+
+--------------------------------------------------------------------------------
+1. PROJECT OVERVIEW
+--------------------------------------------------------------------------------
+
+This repository contains all Python code written for an MSc dissertation
+investigating what drives the market value of Pokémon Trading Card Game (TCG)
+cards. The study analyses 40,483 card entries spanning 181 expansion sets
+(from Base Set 1998 through Scarlet & Violet 2024) and 404 unique illustrators.
+
+The core question: which intrinsic card characteristics (rarity, card type,
+Pokémon type, HP, Charizard identity) and extrinsic factors (edition, print
+variant, set size) most strongly predict a card's market price?
+
+--------------------------------------------------------------------------------
+2. REPOSITORY STRUCTURE
+--------------------------------------------------------------------------------
+
+pokemon-tcg-valuation/
+│
+├── data/
+│   └── Pokemon_pricing_data.xlsx     ← Raw dataset (17 columns, 40,483 rows)
+│
+├── src/
+│   ├── preprocessing_utils.py        ← Shared preprocessing helper (all scripts import this)
+│   ├── 01_preprocessing.py           ← Data loading, type conversion, feature engineering
+│   ├── 02_eda.py                     ← Exploratory data analysis & figures
+│   ├── 03_statistical_tests.py       ← Hypothesis tests
+│   ├── 04_modelling.py               ← Model training & evaluation (4 models)
+│   └── 05_feature_importance.py      ← Random Forest feature importance analysis
+│
+├── figures/                          ← Auto-generated output figures
+├── requirements.txt                  ← Python dependencies
+└── README.md                         ← Full project documentation
+
+--------------------------------------------------------------------------------
+3. DATASET SUMMARY
+--------------------------------------------------------------------------------
+
+  - Total card entries     : 40,483
+  - Expansion sets covered : 181 (1998 – 2024)
+  - Unique illustrators    : 404
+  - Value range            : varies from near £0 to several thousand pounds
+  - Key columns            : Collection, Set_Name, Card_Number, Card_Name,
+                             Rarity, Card_Type, Pokemon_Type, HP, Illustrator,
+                             Value (£)
+  - Missing HP values      : ~19.8% (imputed with 0 for non-Pokémon cards)
+  - Price distribution     : Extremely right-skewed (skewness = 47.2);
+                             log1p(Value) transformation applied for modelling
+
+The raw dataset file (Pokemon_pricing_data.xlsx) is available via Google Drive
+(link in dissertation Appendix A). Place it in /data/ before running scripts.
+
+--------------------------------------------------------------------------------
+4. SCRIPTS BREAKDOWN
+--------------------------------------------------------------------------------
+
+  preprocessing_utils.py
+  -----------------------
+  Shared utility imported by all analysis scripts (02–05). Wraps the complete
+  preprocessing pipeline into a single callable preprocess() function:
+    - Loads the raw Excel file and fixes the header row
+    - Casts numeric columns (Value, HP, Card_Number, Total_Cards)
+    - Engineers all derived features (see Section 5)
+    - Returns a clean DataFrame ready for EDA and modelling
+
+  01_preprocessing.py
+  --------------------
+  Standalone version of the preprocessing pipeline. Run this first to:
+    - Load and clean the raw Excel file
+    - Convert column types
+    - Engineer all features
+    - Save the processed DataFrame to data/processed_data.csv
+
+  02_eda.py
+  ---------
+  Exploratory data analysis. Produces:
+    - Descriptive statistics (mean, median, skewness, outlier counts)
+    - Rarity analysis: median value by rarity tier, Spearman correlation
+    - Collection/edition analysis: 1st Edition vs Unlimited vs Reverse Holo
+    - Illustrator analysis: top artists by mean card value (min 10 cards)
+    - Top 20 highest-valued cards listing
+    - Set-level analysis: top sets by mean card value
+  Figures saved: fig1_value_distribution.png, fig2_rarity_median_value.png,
+                 fig3_edition_distribution.png
+
+  03_statistical_tests.py
+  ------------------------
+  Five formal hypothesis tests:
+    Test 1: Mann-Whitney U — First Edition vs Unlimited price premium
+    Test 2: Spearman ρ     — Rarity rank vs log-median value
+    Test 3: Kruskal-Wallis — Price differences across card type categories
+    Test 4: Mann-Whitney U — Charizard premium vs all other cards
+    Test 5: Pearson & Spearman — HP vs Value correlation
+
+  04_modelling.py
+  ---------------
+  Trains and evaluates four regression models on log1p(Value):
+    - Linear Regression (OLS baseline)
+    - Ridge Regression (L2-regularised, λ=1.0)
+    - Gradient Boosting (100 estimators, max_depth=5, lr=0.1)
+    - Random Forest (100 estimators, max_depth=15, n_jobs=-1)
+  Also runs 5-fold cross-validation on the Random Forest.
+  Train/test split: 80/20, random_state=42.
+
+  05_feature_importance.py
+  ------------------------
+  Extracts and visualises Random Forest feature importances (mean decrease in
+  Gini impurity). Produces a ranked table and a colour-coded horizontal bar
+  chart distinguishing intrinsic vs extrinsic features.
+  Figure saved: fig4_feature_importance.png
+
+--------------------------------------------------------------------------------
+5. FEATURE ENGINEERING
+--------------------------------------------------------------------------------
+
+  Feature                 Type       Description
+  ─────────────────────── ────────── ────────────────────────────────────────
+  Rarity_enc              Intrinsic  Label-encoded rarity tier
+  Card_Type_enc           Intrinsic  Label-encoded evolutionary stage
+  Pokemon_Type_enc        Intrinsic  Label-encoded elemental type
+  Collection_enc          Extrinsic  Label-encoded edition/print variant
+  HP_filled               Intrinsic  Hit points (0-imputed for non-Pokémon)
+  Card_Position_Ratio     Intrinsic  Card number / (set size + 1); scarcity proxy
+  Is_1st_Edition          Extrinsic  Binary flag: 1st Edition cards
+  Is_Reverse_Holo         Extrinsic  Binary flag: Reverse Holo cards
+  Is_Charizard            Intrinsic  Binary flag: Charizard name cards
+  Total_Cards_filled      Extrinsic  Set size, median-imputed; print run proxy
+  log_value               Target     log1p(Value £) — modelling target
+
+--------------------------------------------------------------------------------
+6. KEY RESULTS
+--------------------------------------------------------------------------------
+
+  Model Performance (held-out test set — log1p scale):
+  ┌──────────────────────┬────────┬────────┬────────┐
+  │ Model                │  RMSE  │  MAE   │   R²   │
+  ├──────────────────────┼────────┼────────┼────────┤
+  │ Linear Regression    │ 1.0737 │ 0.7522 │ 0.1148 │
+  │ Ridge Regression     │ 1.0737 │ 0.7522 │ 0.1148 │
+  │ Gradient Boosting    │ 0.6696 │ 0.4116 │ 0.6557 │
+  │ Random Forest ★ best │ 0.5997 │ 0.3388 │ 0.7239 │
+  └──────────────────────┴────────┴────────┴────────┘
+
+  Random Forest 5-fold CV R²: reported in script output (mean ± std)
+
+  Statistical Test Highlights:
+  - First Edition cards command a statistically significant price premium over
+    Unlimited editions (Mann-Whitney U, p < 0.001).
+  - Rarity tier shows a strong monotonic relationship with log-median value
+    (Spearman ρ, p < 0.05).
+  - Card type categories differ significantly in value (Kruskal-Wallis, p < 0.001).
+  - Charizard-named cards carry a significant mean price premium over all
+    other cards (Mann-Whitney U, p < 0.001).
+  - HP shows a very weak linear relationship with Value (Pearson |r| < 0.1).
+
+  Top Feature Importances (Random Forest — Gini Impurity):
+    1. Card Position Ratio    [Intrinsic]  — strongest single predictor
+    2. Collection / Edition   [Extrinsic]
+    3. Rarity Tier            [Intrinsic]
+    4. Total Cards in Set     [Extrinsic]
+    (Top 4 account for the majority of cumulative importance)
+
+--------------------------------------------------------------------------------
+7. DEPENDENCIES
+--------------------------------------------------------------------------------
+
+  pandas    >= 2.0.0
+  numpy     >= 1.24.0
+  scikit-learn >= 1.3.0
+  scipy     >= 1.11.0
+  matplotlib >= 3.7.0
+  openpyxl  >= 3.1.0
+
+  Install: pip install -r requirements.txt
+
+--------------------------------------------------------------------------------
+8. HOW TO REPRODUCE RESULTS
+--------------------------------------------------------------------------------
+
+  1. Clone the repository and install dependencies (see README.md).
+  2. Download the dataset and place it at data/Pokemon_pricing_data.xlsx.
+  3. Run scripts in order from the repository root:
+
+       python src/01_preprocessing.py      # Clean data → data/processed_data.csv
+       python src/02_eda.py                # EDA figures → figures/
+       python src/03_statistical_tests.py  # Hypothesis test output to console
+       python src/04_modelling.py          # Model metrics → console (Table 5.4)
+       python src/05_feature_importance.py # Importance table + fig4 → figures/
+
+  All scripts use random_state=42 throughout for full reproducibility.
+
+--------------------------------------------------------------------------------
+9. GITHUB UPLOAD CHECKLIST
+--------------------------------------------------------------------------------
+
+  Before pushing to GitHub, ensure the following:
+
+  [ ] data/Pokemon_pricing_data.xlsx is EXCLUDED (add to .gitignore — dataset
+      is large and should be shared via Google Drive link per Appendix A)
+  [ ] Add a .gitignore file with at minimum:
+        data/*.xlsx
+        data/*.csv
+        figures/
+        __pycache__/
+        *.pyc
+        venv/
+  [ ] figures/ directory is either excluded or committed empty with a .gitkeep
+  [ ] README.md is up to date with the Google Drive dataset link
+  [ ] requirements.txt is present (already included)
+  [ ] Repository is public or shared appropriately for dissertation submission
+
+--------------------------------------------------------------------------------
+10. CITATION
+--------------------------------------------------------------------------------
+
+  Maduri, S. (2025). Valuation of Collectible Cards Based on Intrinsic and
+  Extrinsic Characteristics. MSc Dissertation, Aston University, Birmingham.
+
+================================================================================
+  End of Summary
+================================================================================
